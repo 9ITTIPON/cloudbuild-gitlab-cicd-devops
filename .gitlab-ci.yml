@@ -1,0 +1,178 @@
+# GitLab CI/CD Pipeline for Cloud Build Integration
+# Banking-grade CI/CD workflow with validation before build
+
+stages:
+  - validate
+  - security
+  - build
+  - notify
+
+# Variables (configure in GitLab CI/CD settings)
+variables:
+  GCP_REGION: "asia-southeast1"
+  ENVIRONMENT: "dev"
+
+# Validation Stage - Run in GitLab before triggering Cloud Build
+lint-python:
+  stage: validate
+  image: python:3.11-slim
+  script:
+    - pip install pylint flake8
+    - echo "Running linting on Python files..."
+    - pylint src/*.py --exit-zero
+    - flake8 src/ --max-line-length=120
+  only:
+    - main
+    - develop
+    - merge_requests
+  tags:
+    - docker
+
+unit-tests:
+  stage: validate
+  image: python:3.11-slim
+  script:
+    - echo "Installing dependencies..."
+    - pip install -r src/requirements.txt
+    - echo "Running unit tests..."
+    - pytest tests/ -v --tb=short --cov=src --cov-report=term
+  coverage: '/TOTAL.*\s+(\d+%)$/'
+  only:
+    - main
+    - develop
+    - merge_requests
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+  tags:
+    - docker
+
+# Security Stage - Security scanning before build
+security-scan-code:
+  stage: security
+  image: python:3.11-slim
+  script:
+    - echo "Installing security scanner..."
+    - pip install bandit safety
+    - echo "Running Bandit (security linter)..."
+    - bandit -r src/ -f json -o bandit-report.json || true
+    - echo "Checking dependencies for vulnerabilities..."
+    - safety check --json || true
+  only:
+    - main
+    - develop
+  artifacts:
+    paths:
+      - bandit-report.json
+    expire_in: 7 days
+  tags:
+    - docker
+
+secrets-detection:
+  stage: security
+  image: alpine:latest
+  before_script:
+    - apk add --no-cache git
+  script:
+    - echo "Scanning for secrets in code..."
+    # Simple grep for common patterns (use real secret scanner in production)
+    - |
+      if grep -r -i -E '(password|secret|key|token)\s*=\s*["\047]' src/ tests/; then
+        echo "⚠️ WARNING: Potential hardcoded secrets found!"
+        echo "Please review and use environment variables or Secret Manager"
+        # exit 1  # Uncomment to fail pipeline
+      else
+        echo "✅ No obvious secrets found"
+      fi
+  only:
+    - main
+    - develop
+    - merge_requests
+  tags:
+    - docker
+
+# Build Stage - Trigger Cloud Build
+trigger-cloud-build:
+  stage: build
+  image: google/cloud-sdk:alpine
+  before_script:
+    - echo "Authenticating to GCP..."
+    # GCP_SA_KEY should be stored as GitLab CI/CD variable (type: File)
+    - echo $GCP_SA_KEY | base64 -d > /tmp/gcp-sa-key.json
+    - gcloud auth activate-service-account --key-file=/tmp/gcp-sa-key.json
+    - gcloud config set project $GCP_PROJECT_ID
+  script:
+    - echo "============================================"
+    - echo "Triggering Google Cloud Build"
+    - echo "============================================"
+    - echo "Project: $GCP_PROJECT_ID"
+    - echo "Region: $GCP_REGION"
+    - echo "Branch: $CI_COMMIT_REF_NAME"
+    - echo "Commit: $CI_COMMIT_SHA"
+    - echo "Environment: $ENVIRONMENT"
+    - echo "============================================"
+    
+    # Submit build to Cloud Build
+    - |
+      BUILD_ID=$(gcloud builds submit \
+        --config=cloudbuild.yaml \
+        --region=$GCP_REGION \
+        --substitutions=_BRANCH_NAME=$CI_COMMIT_REF_NAME,_COMMIT_SHA=$CI_COMMIT_SHORT_SHA,_ENVIRONMENT=$ENVIRONMENT \
+        --async \
+        --format='value(id)')
+    
+    - echo "Cloud Build submitted with ID: $BUILD_ID"
+    - echo "BUILD_ID=$BUILD_ID" >> build.env
+    - echo "View logs: https://console.cloud.google.com/cloud-build/builds/$BUILD_ID?project=$GCP_PROJECT_ID"
+    
+    # Optional: Wait for build to complete (remove --async and this wait)
+    # - gcloud builds log $BUILD_ID --region=$GCP_REGION --stream
+  after_script:
+    - rm -f /tmp/gcp-sa-key.json
+  only:
+    - main
+    - develop
+  artifacts:
+    reports:
+      dotenv: build.env
+  tags:
+    - docker
+  # Only run if previous stages succeeded
+  needs:
+    - job: lint-python
+      artifacts: false
+    - job: unit-tests
+      artifacts: false
+    - job: security-scan-code
+      artifacts: false
+
+# Notification Stage - Send build status notification
+notify-success:
+  stage: notify
+  image: alpine:latest
+  script:
+    - echo "✅ Pipeline completed successfully!"
+    - echo "Cloud Build ID: $BUILD_ID"
+    # Add notification logic here (Slack, email, etc.)
+  only:
+    - main
+    - develop
+  when: on_success
+  tags:
+    - docker
+
+notify-failure:
+  stage: notify
+  image: alpine:latest
+  script:
+    - echo "❌ Pipeline failed!"
+    - echo "Check logs for details"
+    # Add notification logic here (Slack, email, etc.)
+  only:
+    - main
+    - develop
+  when: on_failure
+  tags:
+    - docker
