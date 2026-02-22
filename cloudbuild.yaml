@@ -7,6 +7,8 @@ substitutions:
   _REPOSITORY: 'devops-gcp-etl-pipeline-test'
   _IMAGE_NAME: 'etl-app'
   _ENVIRONMENT: 'dev'
+  _BQ_DATASET: 'etl_demo'
+  _BQ_TABLE: 'etl_results'
 
 options:
   # Use high-performance machine for faster builds
@@ -59,6 +61,10 @@ steps:
   - name: 'python:3.11-slim'
     id: 'unit-tests'
     entrypoint: 'bash'
+    env:
+      - 'BQ_PROJECT=$PROJECT_ID'
+      - 'BQ_DATASET=$_BQ_DATASET'
+      - 'BQ_TABLE=$_BQ_TABLE'
     args:
       - '-c'
       - |
@@ -121,7 +127,41 @@ steps:
       - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}'
     waitFor: ['image-scan']
 
-  # Step 8: Generate build summary
+  # Step 8: Run ETL app and write results to BigQuery (INSERT APPEND)
+  - name: '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}:latest'
+    id: 'run-etl'
+    entrypoint: 'python'
+    args: ['src/main.py', 'cloudbuild', 'bigquery']
+    env:
+      - 'BQ_PROJECT=$PROJECT_ID'
+      - 'BQ_DATASET=$_BQ_DATASET'
+      - 'BQ_TABLE=$_BQ_TABLE'
+      - 'BQ_LOCATION=asia-southeast1'
+    waitFor: ['push-image']
+
+  # Step 9: Verify BigQuery data – show last 5 rows inserted
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk:slim'
+    id: 'verify-bigquery'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        echo "============================================"
+        echo "🔍 Verifying BigQuery Insert Results"
+        echo "Table: $PROJECT_ID.$_BQ_DATASET.$_BQ_TABLE"
+        echo "============================================"
+        bq query --use_legacy_sql=false \
+          --project_id="$PROJECT_ID" \
+          --format=prettyjson \
+          "SELECT id, customer, amount_usd, amount_thb, status, processed_at \
+           FROM \`$PROJECT_ID.$_BQ_DATASET.$_BQ_TABLE\` \
+           ORDER BY processed_at DESC \
+           LIMIT 5"
+        echo "============================================"
+        echo "✅ BigQuery verification complete!"
+    waitFor: ['run-etl']
+
+  # Step 10: Generate build summary
   - name: 'gcr.io/cloud-builders/gcloud'
     id: 'build-summary'
     entrypoint: 'bash'
@@ -133,8 +173,9 @@ steps:
         echo "============================================"
         echo "Image: ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}"
         echo "Tags: $SHORT_SHA, latest, ${_ENVIRONMENT}"
+        echo "BigQuery: $PROJECT_ID.$_BQ_DATASET.$_BQ_TABLE"
         echo "============================================"
-        
+
         # Save build metadata
         cat > /workspace/build-metadata.json <<EOF
         {
@@ -143,12 +184,13 @@ steps:
           "branch": "$BRANCH_NAME",
           "image": "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}:$SHORT_SHA",
           "environment": "$_ENVIRONMENT",
+          "bqTable": "$PROJECT_ID.$_BQ_DATASET.$_BQ_TABLE",
           "timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
         }
         EOF
-        
+
         cat /workspace/build-metadata.json
-    waitFor: ['push-image']
+    waitFor: ['verify-bigquery']
 
 # Images to be pushed (Cloud Build will push these automatically)
 images:
