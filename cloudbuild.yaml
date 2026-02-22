@@ -150,7 +150,6 @@ steps:
         echo "============================================"
         echo "Image: ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}"
         echo "Tags: $SHORT_SHA, latest, ${_ENVIRONMENT}"
-        echo "Build Duration: $BUILD_DURATION"
         echo "============================================"
         
         # Save build metadata
