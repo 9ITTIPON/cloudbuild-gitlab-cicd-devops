@@ -3,8 +3,8 @@
 
 # Substitutions (can be overridden via trigger or command line)
 substitutions:
-  _REGION: 'asia-southeast1'
-  _REPOSITORY: 'etl-pipeline-images'
+  _REGION: 'asia-southeast3'
+  _REPOSITORY: 'devops-gcp-etl-pipeline-test'
   _IMAGE_NAME: 'etl-app'
   _ENVIRONMENT: 'dev'
 
@@ -42,7 +42,50 @@ steps:
         echo "Environment: $_ENVIRONMENT"
         echo "============================================"
 
-  # Step 2: Run security scanning (Trivy)
+  # Step 2: Validate Python Code (Linting)
+  - name: 'python:3.11-slim'
+    id: 'lint-python'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        pip install pylint flake8
+        echo "Running linting on Python files..."
+        pylint src/*.py --exit-zero
+        flake8 src/ --max-line-length=120
+    waitFor: ['print-info']
+
+  # Step 3: Run Unit Tests
+  - name: 'python:3.11-slim'
+    id: 'unit-tests'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        echo "Installing dependencies..."
+        pip install -r src/requirements.txt pytest pytest-cov
+        echo "Running unit tests..."
+        pytest tests/ -v --tb=short --cov=src --cov-report=term
+    waitFor: ['lint-python']
+  # Step 1: Print build information
+  - name: 'gcr.io/cloud-builders/gcloud'
+    id: 'print-info'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        echo "============================================"
+        echo "🏗️  Cloud Build Pipeline Started"
+        echo "============================================"
+        echo "Build ID: $BUILD_ID"
+        echo "Commit SHA: $COMMIT_SHA"
+        echo "Branch: $BRANCH_NAME"
+        echo "Project: $PROJECT_ID"
+        echo "Region: $_REGION"
+        echo "Environment: $_ENVIRONMENT"
+        echo "============================================"
+
+  # Step 4: Run security scanning (Trivy - Filesystem)
   - name: 'aquasec/trivy:latest'
     id: 'security-scan'
     args:
@@ -53,9 +96,9 @@ steps:
       - '0'  # Set to 1 to fail build on vulnerabilities
       - '--no-progress'
       - '.'
-    waitFor: ['print-info']
+    waitFor: ['unit-tests']
 
-  # Step 3: Build Docker image
+  # Step 5: Build Docker image
   - name: 'gcr.io/cloud-builders/docker'
     id: 'build-image'
     args:
@@ -73,7 +116,7 @@ steps:
       - '.'
     waitFor: ['security-scan']
 
-  # Step 4: Scan built image with Trivy
+  # Step 6: Scan built image with Trivy
   - name: 'aquasec/trivy:latest'
     id: 'image-scan'
     args:
@@ -86,30 +129,16 @@ steps:
       - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}:$SHORT_SHA'
     waitFor: ['build-image']
 
-  # Step 5: Run tests inside container
-  - name: '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}:$SHORT_SHA'
-    id: 'run-tests'
-    entrypoint: 'python'
-    args:
-      - '-m'
-      - 'pytest'
-      - 'tests/'
-      - '-v'
-      - '--tb=short'
-    env:
-      - 'ENVIRONMENT=$_ENVIRONMENT'
-    waitFor: ['image-scan']
-
-  # Step 6: Push image to Artifact Registry
+  # Step 7: Push image to Artifact Registry
   - name: 'gcr.io/cloud-builders/docker'
     id: 'push-image'
     args:
       - 'push'
       - '--all-tags'
       - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}'
-    waitFor: ['run-tests']
+    waitFor: ['image-scan']
 
-  # Step 7: Generate build summary
+  # Step 8: Generate build summary
   - name: 'gcr.io/cloud-builders/gcloud'
     id: 'build-summary'
     entrypoint: 'bash'

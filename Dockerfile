@@ -8,7 +8,7 @@ WORKDIR /app
 
 # Install dependencies
 COPY src/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt pytest pytest-cov
 
 # Copy source code
 COPY src/ ./src/

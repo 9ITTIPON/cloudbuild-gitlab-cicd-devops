@@ -1,138 +1,59 @@
 #!/bin/bash
-# Automated GCP setup for GitLab + Cloud Build integration
-# Run this script AFTER Cloud Team has created the project
+# Script to configure GCP resources for Cloud Build
 
 set -e
 
+PROJECT_ID="cloud-run-mini-devop"
+REGION="asia-southeast3"
+REPO_NAME="devops-gcp-etl-pipeline-test"
+SERVICE_ACCOUNT="cloudbuild-gitlab-cdcd-99@cloud-run-mini-devop.iam.gserviceaccount.com"
+
 echo "============================================"
-echo "🔧 GCP Setup for GitLab Integration"
+echo "🔧 Setting up GCP Resources for Cloud Build"
 echo "============================================"
-echo ""
-
-# Configuration
-PROJECT_ID=${1:-""}
-REGION=${2:-"asia-southeast1"}
-REPOSITORY_NAME="etl-pipeline-images"
-
-if [ -z "$PROJECT_ID" ]; then
-    echo "Usage: ./setup-gcp.sh PROJECT_ID [REGION]"
-    echo "Example: ./setup-gcp.sh my-project-id asia-southeast1"
-    exit 1
-fi
-
-echo "Project ID: $PROJECT_ID"
+echo "Project: $PROJECT_ID"
 echo "Region: $REGION"
-echo ""
+echo "Service Account: $SERVICE_ACCOUNT"
+echo "============================================"
 
-# Set project
-echo "Setting GCP project..."
-gcloud config set project $PROJECT_ID
-
-# Enable APIs
-echo ""
-echo "Step 1️⃣: Enabling required APIs..."
-echo "-------------------------------------------"
+# 1. Enable Required APIs
+echo "[1/3] Enabling required APIs..."
 gcloud services enable \
-  cloudbuild.googleapis.com \
-  artifactregistry.googleapis.com \
-  secretmanager.googleapis.com \
-  logging.googleapis.com \
-  --project=$PROJECT_ID
+    cloudbuild.googleapis.com \
+    artifactregistry.googleapis.com \
+    storage-component.googleapis.com \
+    --project=$PROJECT_ID
 
-echo "✅ APIs enabled"
-
-# Create Artifact Registry repository
-echo ""
-echo "Step 2️⃣: Creating Artifact Registry repository..."
-echo "-------------------------------------------"
-if gcloud artifacts repositories describe $REPOSITORY_NAME \
-    --location=$REGION \
-    --project=$PROJECT_ID &>/dev/null; then
-    echo "⚠️  Repository already exists, skipping"
+# 2. Create Artifact Registry Repository
+echo "[2/3] Creating Artifact Registry repository ($REPO_NAME)..."
+if ! gcloud artifacts repositories describe $REPO_NAME --location=$REGION --project=$PROJECT_ID &>/dev/null; then
+    gcloud artifacts repositories create $REPO_NAME \
+        --repository-format=docker \
+        --location=$REGION \
+        --description="Docker repository for ETL pipeline images" \
+        --project=$PROJECT_ID
+    echo "✅ Repository created successfully."
 else
-    gcloud artifacts repositories create $REPOSITORY_NAME \
-      --repository-format=docker \
-      --location=$REGION \
-      --description="ETL pipeline container images" \
-      --project=$PROJECT_ID
-    echo "✅ Artifact Registry repository created"
+    echo "✅ Repository already exists."
 fi
 
-# Create GCS bucket for build artifacts
-echo ""
-echo "Step 3️⃣: Creating GCS bucket for build artifacts..."
-echo "-------------------------------------------"
-BUCKET_NAME="${PROJECT_ID}-build-artifacts"
-if gsutil ls -b gs://$BUCKET_NAME &>/dev/null; then
-    echo "⚠️  Bucket already exists, skipping"
-else
-    gsutil mb -p $PROJECT_ID -l $REGION gs://$BUCKET_NAME
-    gsutil versioning set on gs://$BUCKET_NAME
-    echo "✅ GCS bucket created with versioning enabled"
-fi
+# 3. Grant IAM Roles to Cloud Build Service Account
+echo "[3/3] Granting IAM roles to Service Account..."
 
-# Grant Cloud Build SA permissions
-echo ""
-echo "Step 4️⃣: Granting Cloud Build service account permissions..."
-echo "-------------------------------------------"
-PROJECT_NUMBER=$(gcloud projects describe $PROJECT_ID --format="value(projectNumber)")
-CLOUDBUILD_SA="${PROJECT_NUMBER}@cloudbuild.gserviceaccount.com"
+ROLES=(
+    "roles/artifactregistry.writer"
+    "roles/storage.objectAdmin"
+    "roles/logging.logWriter"
+)
 
-gcloud projects add-iam-policy-binding $PROJECT_ID \
-  --member="serviceAccount:$CLOUDBUILD_SA" \
-  --role="roles/artifactregistry.writer" \
-  --condition=None
-
-gcloud projects add-iam-policy-binding $PROJECT_ID \
-  --member="serviceAccount:$CLOUDBUILD_SA" \
-  --role="roles/logging.logWriter" \
-  --condition=None
-
-echo "✅ IAM permissions granted to Cloud Build SA"
-
-# Create GitLab integration service account
-echo ""
-echo "Step 5️⃣: Creating GitLab integration service account..."
-echo "-------------------------------------------"
-SA_NAME="gitlab-integration"
-SA_EMAIL="${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
-
-if gcloud iam service-accounts describe $SA_EMAIL --project=$PROJECT_ID &>/dev/null; then
-    echo "⚠️  Service account already exists, skipping creation"
-else
-    gcloud iam service-accounts create $SA_NAME \
-      --display-name="GitLab CI/CD Integration" \
-      --project=$PROJECT_ID
-    
+for ROLE in "${ROLES[@]}"; do
+    echo "Granting $ROLE..."
     gcloud projects add-iam-policy-binding $PROJECT_ID \
-      --member="serviceAccount:$SA_EMAIL" \
-      --role="roles/cloudbuild.builds.editor"
-    
-    echo "✅ GitLab integration service account created"
-fi
+        --member="serviceAccount:$SERVICE_ACCOUNT" \
+        --role="$ROLE" \
+        --condition=None
+done
 
-# Summary
-echo ""
 echo "============================================"
-echo "✅ GCP Setup Complete!"
+echo "🎉 Setup completed successfully!"
 echo "============================================"
-echo ""
-echo "Configuration Summary:"
-echo "  Project ID: $PROJECT_ID"
-echo "  Region: $REGION"
-echo "  Artifact Registry: $REGION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY_NAME"
-echo "  Build Artifacts Bucket: gs://$BUCKET_NAME"
-echo "  Cloud Build SA: $CLOUDBUILD_SA"
-echo "  GitLab Integration SA: $SA_EMAIL"
-echo ""
-echo "Next steps:"
-echo "  1. Create SA key for GitLab (if needed):"
-echo "     gcloud iam service-accounts keys create gitlab-sa-key.json \\"
-echo "       --iam-account=$SA_EMAIL"
-echo ""
-echo "  2. Store key in Secret Manager:"
-echo "     gcloud secrets create gitlab-gcp-sa-key \\"
-echo "       --data-file=gitlab-sa-key.json"
-echo ""
-echo "  3. Test Cloud Build:"
-echo "     ./scripts/test-cloudbuild.sh"
