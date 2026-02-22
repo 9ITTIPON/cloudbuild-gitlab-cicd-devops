@@ -1,48 +1,67 @@
-# GitLab CE + Google Cloud Build Demo Project
+# GitLab CI/CD + GCP ETL Pipeline 🚀
 
-Demo project สำหรับทดสอบการเชื่อมต่อ GitLab Community Edition กับ Google Cloud Build
+Project ต้นแบบสำหรับการทำ **ETL Pipeline** ที่เชื่อมต่อระหว่าง **GitLab Community Edition** และ **Google Cloud Build** พร้อมระบบ **Infrastructure as Code (Terraform)** ที่รองรับการย้ายไปยังโปรเจกต์อื่นๆ ได้ง่ายแบบ 100%
 
-## โครงสร้าง Project
+---
 
+## 🏗️ โครงสร้างระบบ (Architecture)
+1. **Source**: GitLab (Push Code)
+2. **Build & Verify**: Google Cloud Build (Unit Test, Lint, Scan)
+3. **Artifact Repository**: Artifact Registry (Docker Image)
+4. **Data Sink**: BigQuery (ETL Results)
+5. **Infrastructure**: Terraform (Modular setup)
+
+---
+
+## 🛠️ โครงสร้างโฟลเดอร์
+- `src/`: โค้ด ETL (Python) และ Dependencies
+- `tests/`: Unit Tests สำหรับทดสอบ Business Logic
+- `terraform/`: ระบบ Infra as Code สำหรับสร้างทรัพยากรบน GCP
+  - `modules/`: โค้ดต้นแบบ GCP Resources & GitLab Trigger
+  - `environments/`: การตั้งค่าแยกตามสภาพแวดล้อม (dev, prod)
+- `scripts/`: สคริปต์ช่วยรันทดสอบบนเครื่อง Local
+
+---
+
+## 🚀 วิธีการนำไปใช้ใน Project อื่น (Walkthrough)
+
+หากคุณต้องการนำโครงสร้างนี้ไปใช้กับโปรเจกต์ใหม่ ให้ทำตามขั้นตอนดังนี้ครับ:
+
+### 1. เตรียม GitLab Automation (PAT)
+ใน GitLab (User Settings > Access Tokens) ให้สร้าง 2 Tokens:
+- **Token 1 (Auth)**: Scope `api`
+- **Token 2 (Read)**: Scopes `read_api`, `read_repository`
+
+### 2. ตั้งค่า Terraform
+Copy โฟลเดอร์ `terraform/environments/dev` ไปยังโปรเจกต์ใหม่ และแก้ไฟล์ `terraform.tfvars`:
+```hcl
+project_id                   = "your-project-id"
+gitlab_repo_url              = "https://gitlab.com/user/repo.git"
+gitlab_authorizer_token      = "ค่า-token-1"
+gitlab_read_authorizer_token = "ค่า-token-2"
+enable_connection_automation = true
 ```
-gitlab-cicd/
-├── src/                    # ETL application code
-│   ├── main.py            # Main ETL script
-│   └── requirements.txt   # Python dependencies
-├── tests/                  # Unit tests
-│   └── test_etl.py
-├── cloudbuild.yaml        # Cloud Build configuration
-├── Dockerfile             # Container image definition
-├── scripts/               # Helper scripts
-│   ├── setup-gcp.sh      # GCP setup automation
-│   ├── test-local.sh     # Local testing
-│   └── simulate-webhook.sh # Simulate GitLab webhook
-└── docs/                  # Documentation
-    └── step-by-step.md   # Execution guide
-```
 
-## Quick Start
-
-### 1. Local Testing (No GCP required)
+### 3. Deploy Infrastructure
+รันคำสั่งเพียงครั้งเดียว ระบบจะสร้างทั้ง BigQuery, Artifact Registry และ Cloud Build Trigger ให้ทันที:
 ```bash
-# Build Docker image locally
-docker build -t etl-demo .
-
-# Run container
-docker run etl-demo
+cd terraform/environments/your-env
+terraform init
+terraform apply
 ```
 
-### 2. Test with Cloud Build
-```bash
-# Submit to Cloud Build (requires GCP setup)
-gcloud builds submit --config=cloudbuild.yaml
-```
+### 4. Push Code!
+เมื่อรัน Terraform เสร็จแล้ว ทุกครั้งที่มีการ `git push` ไปยังสาขา `main`:
+- Cloud Build จะเริ่มต้นรัน Unit Test
+- Build Docker Image และเก็บไว้ที่ Artifact Registry
+- รัน ETL Script และบันทึกผลลง BigQuery ให้โดยอัตโนมัติ
 
-### 3. Full GitLab Integration
-See [docs/step-by-step.md](docs/step-by-step.md)
+---
 
-## Prerequisites
+## ✅ การตรวจสอบผลลัพธ์
+- **BigQuery**: ดูข้อมูลในตาราง `etl_results`
+- **Cloud Build**: ตรวจสอบ Log และสถานะการ Build ใน GCP Console
+- **Local Test**: รัน `./scripts/test-local.sh` เพื่อทดสอบแอปบนเครื่องตนเองก่อน Push
 
-- Docker installed
-- gcloud CLI (for Cloud Build testing)
-- GCP Project with Cloud Build API enabled
+---
+**Maintained by**: Antigravity 🤖

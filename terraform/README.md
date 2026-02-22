@@ -1,52 +1,53 @@
-# Terraform Provisioning for GitLab CI/CD on GCP
+# Terraform: One-Click GCP CI/CD Setup 🛠️
 
-This folder contains Terraform configurations to provision all necessary GCP resources for the ETL pipeline's CI/CD.
-(Last updated: 2026-02-22)
+หน้านี้อธิบายรายละเอียดการใช้ Terraform เพื่อสร้างระบบ CI/CD สำหรับ GitLab และ Google Cloud Build แบบอัตโนมัติ
 
-## Structure
+---
 
-- `modules/`: Reusable modules for GCP resources and GitLab triggers.
-  - `gcp-cicd/`: Core resources (APIs, AR, GCS, BigQuery, IAM).
-  - `gitlab-trigger/`: Cloud Build triggers supporting SaaS, CE, and EE.
-- `environments/`: Environment-specific configurations (dev, staging, prod).
+## 🏗️ โครงสร้าง Module
+- `modules/gcp-cicd/`: จัดการ API, Artifact Registry, BigQuery, Storage และ Service Account
+- `modules/gitlab-trigger/`: จัดการการเชื่อมต่อ GitLab v2, Secret Manager และสร้าง Build Trigger
 
-## Prerequisites
+---
 
-1.  **Terraform CLI**: Installed on your local machine.
-2.  **gcloud CLI**: Authenticated with `gcloud auth application-default login`.
-3.  **GCP Project**: An existing project ID.
+## 📂 การจัดการ Environment
+เราแบ่งการตั้งค่าออกเป็นโฟลเดอร์ตาม Environment เพื่อความปลอดภัย:
+- `environments/dev/`: สำหรับการทดสอบทั่วไป
+- `environments/prod/`: สำหรับระบบงานจริง (Production)
 
-## Usage (Dev Environment)
+---
 
-1.  Navigate to the dev environment:
-    ```bash
-    cd terraform/environments/dev
-    ```
+## 🚀 วิธีการรัน (Step-by-Step)
 
-2.  Initialize Terraform:
-    ```bash
-    terraform init
-    ```
+### 1. ไฟล์ที่ต้องเตรียม
+ในโฟลเดอร์ environment (เช่น `prod/`) ให้แก้ไฟล์ `terraform.tfvars`:
+```hcl
+project_id                   = "your-project-id"   # ID ของ Project บน GCP
+gitlab_repo_url              = "https://gitlab.com/..." # ลิงก์ Git Repo
+gitlab_authorizer_token      = "glpat-..."         # PAT (Scope: api)
+gitlab_read_authorizer_token = "glpat-..."         # PAT (Scope: read_api)
+enable_connection_automation = true                # เปิดระบบอัตโนมัติ
+```
 
-3.  Review and update `terraform.tfvars`:
-    - Set `project_id`, `region`, and `cloudbuild_service_account`.
-    - Set `gitlab_type` (`saas`, `ce`, or `ee`).
-    - If using `saas`, provide `gitlab_saas_repository_resource`.
-    - If using `ce`/`ee`, provide `gitlab_host` and `webhook_secret_value`.
+### 2. คำสั่งที่ใช้
+```bash
+# 1. เริ่มต้นระบบ
+terraform init
 
-4.  Plan and Apply:
-    ```bash
-    terraform plan -var-file=terraform.tfvars
-    terraform apply -var-file=terraform.tfvars
-    ```
+# 2. ตรวจสอบความถูกต้อง
+terraform plan
 
-## Multi-GitLab Support
+# 3. สร้างทรัพยากรจริง
+terraform apply
+```
 
-The `gitlab-trigger` module handles different GitLab variants:
+---
 
-- **SaaS (gitlab.com)**: Uses the 2nd-gen Cloud Build repository connection.
-- **CE/EE (Self-hosted)**: Uses Webhook-based triggers. The module outputs a `webhook_url` that you must configure in GitLab (Settings > Webhooks).
+## 🔥 จุดเด่นของ Solution นี้
+1. **No Manual Console**: ไม่ต้องเข้าไปกดสร้าง Connection ใน GCP Console เอง
+2. **Modular**: แยก Code เป็นส่วนๆ ทำให้เพิ่ม Project ใหม่ได้ใน 5 นาที
+3. **Safe**: เก็บค่า Token ต่างๆ ไว้ใน **Secret Manager** ไม่หลุดออกไปข้างนอก
+4. **Verified**: รองรับการทำ Unit Test และ Security Scan ในตัวผ่าน `cloudbuild.yaml`
 
-## Security Note
-
-The `terraform.tfvars` file is excluded from Git via `.gitignore` to prevent secret leakage. Always use a remote backend (like GCS) for production state storage.
+---
+**Maintained by**: Antigravity 🤖

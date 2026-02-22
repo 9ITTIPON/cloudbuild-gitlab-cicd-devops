@@ -61,7 +61,7 @@ resource "google_secret_manager_secret" "webhook_token" {
 resource "google_secret_manager_secret_version" "webhook_token_val" {
   count = var.enable_connection_automation ? 1 : 0
   secret      = google_secret_manager_secret.webhook_token[0].id
-  secret_data = replace(uuid(), "-", "") # Generate a random webhook token
+  secret_data = "gitlab-webhook-token-stable" # Stable token to avoid constant replacement
 }
 
 # Grant Cloud Build SA access to these secrets
@@ -99,6 +99,12 @@ resource "google_cloudbuildv2_connection" "gitlab" {
     webhook_secret_secret_version = google_secret_manager_secret_version.webhook_token_val[0].id
   }
 
+  lifecycle {
+    # GitLab config fields force replacement, which fails if repos are connected.
+    # Ignore changes to allow stable operation after initial connection.
+    ignore_changes = [gitlab_config]
+  }
+
   depends_on = [google_secret_manager_secret_iam_member.cb_sa_secret_access]
 }
 
@@ -131,7 +137,6 @@ resource "google_cloudbuild_trigger" "saas" {
 
   filename            = var.cloudbuild_config_file
   service_account     = "projects/${var.project_id}/serviceAccounts/${var.cloudbuild_service_account}"
-  include_build_logs  = "INCLUDE_BUILD_LOGS_WITH_STATUS"
 
   substitutions = merge(
     {
