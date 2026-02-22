@@ -50,4 +50,14 @@ terraform apply
 4. **Verified**: รองรับการทำ Unit Test และ Security Scan ในตัวผ่าน `cloudbuild.yaml`
 
 ---
+
+## 🧹 การลบทรัพยากร (Cleanup)
+หากต้องการลบทุกอย่างที่สร้างขึ้นเพื่อป้องกันค่าใช้จ่าย:
+```bash
+cd environments/prod  # หรือ dev
+terraform destroy -auto-approve
+```
+*หมายเหตุ: ระบบจะลบข้อมูลทั้งหมดใน BigQuery และ Bucket ทันที*
+
+---
 **Maintained by**: Antigravity 🤖

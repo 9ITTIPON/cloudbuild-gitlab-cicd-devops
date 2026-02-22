@@ -49,7 +49,7 @@ resource "google_storage_bucket" "build_artifacts" {
   project                     = var.project_id
   name                        = "${var.project_id}-build-artifacts"
   location                    = var.region
-  force_destroy               = false
+  force_destroy               = true
   uniform_bucket_level_access = true
 
   lifecycle_rule {
@@ -67,7 +67,7 @@ resource "google_bigquery_dataset" "etl" {
   friendly_name              = "ETL Pipeline Results"
   description                = "Stores ETL pipeline output rows"
   location                   = var.bq_location
-  delete_contents_on_destroy = false
+  delete_contents_on_destroy = true
 
   depends_on = [google_project_service.apis]
 }

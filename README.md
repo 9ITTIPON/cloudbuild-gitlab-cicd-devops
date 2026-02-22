@@ -64,4 +64,25 @@ terraform apply
 - **Local Test**: รัน `./scripts/test-local.sh` เพื่อทดสอบแอปบนเครื่องตนเองก่อน Push
 
 ---
+
+## 🧹 วิธีการลบข้อมูลที่สร้างทั้งหมด (Cleanup)
+
+หากคุณต้องการลบทรัพยากรทุกอย่างที่ Terraform สร้างขึ้น (เพื่อไม่ให้เสียค่าใช้จ่ายหรือต้องการ Clear Project) ให้รันคำสั่งดังนี้ครับ:
+
+```bash
+# 1. เข้าไปยังโฟลเดอร์ environment ที่ต้องการลบ
+cd terraform/environments/prod  # หรือ dev
+
+# 2. สั่งลบทันที
+terraform destroy -auto-approve
+```
+
+**สิ่งที่ระบบจะลบให้:**
+- 🗑️ Cloud Build Triggers & Connections
+- 🗑️ BigQuery Dataset & Tables (รวมถึงข้อมูลข้างใน)
+- 🗑️ Artifact Registry (Images ทั้งหมด)
+- 🗑️ GCS Bucket & Build Artifacts
+- 🗑️ Secrets ใน Secret Manager
+
+---
 **Maintained by**: Antigravity 🤖
