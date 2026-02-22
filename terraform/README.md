@@ -1,6 +1,7 @@
 # Terraform Provisioning for GitLab CI/CD on GCP
 
 This folder contains Terraform configurations to provision all necessary GCP resources for the ETL pipeline's CI/CD.
+(Last updated: 2026-02-22)
 
 ## Structure
 
