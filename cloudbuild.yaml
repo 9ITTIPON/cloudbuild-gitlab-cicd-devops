@@ -67,23 +67,6 @@ steps:
         echo "Running unit tests..."
         pytest tests/ -v --tb=short --cov=src --cov-report=term
     waitFor: ['lint-python']
-  # Step 1: Print build information
-  - name: 'gcr.io/cloud-builders/gcloud'
-    id: 'print-info'
-    entrypoint: 'bash'
-    args:
-      - '-c'
-      - |
-        echo "============================================"
-        echo "🏗️  Cloud Build Pipeline Started"
-        echo "============================================"
-        echo "Build ID: $BUILD_ID"
-        echo "Commit SHA: $COMMIT_SHA"
-        echo "Branch: $BRANCH_NAME"
-        echo "Project: $PROJECT_ID"
-        echo "Region: $_REGION"
-        echo "Environment: $_ENVIRONMENT"
-        echo "============================================"
 
   # Step 4: Run security scanning (Trivy - Filesystem)
   - name: 'aquasec/trivy:latest'
