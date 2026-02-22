@@ -30,11 +30,43 @@ variable "gitlab_type" {
 variable "gitlab_saas_repository_resource" {
   description = <<-EOT
     Full resource name of the Cloud Build connected GitLab repository (2nd-gen).
-    Format: projects/{project}/locations/{location}/connections/{connection}/repositories/{repo}
-    Required only when gitlab_type = "saas".
+    Required only if gitlab_type = "saas" and automations ARE NOT used.
   EOT
   type        = string
   default     = ""
+}
+
+# ── GitLab Connection Automation ──────────────────────────────────────────────
+variable "enable_connection_automation" {
+  description = "Set to true to create the v2 connection and repository resources automatically"
+  type        = bool
+  default     = false
+}
+
+variable "connection_name" {
+  description = "Name of the Cloud Build v2 connection"
+  type        = string
+  default     = "gitlab-connection"
+}
+
+variable "gitlab_repo_url" {
+  description = "HTTPS URL of the GitLab repository (e.g. https://gitlab.com/user/repo.git)"
+  type        = string
+  default     = ""
+}
+
+variable "gitlab_authorizer_token" {
+  description = "GitLab PAT with 'api' scope for connection authorization"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "gitlab_read_authorizer_token" {
+  description = "GitLab PAT with 'read_api' scope for connection read authorization"
+  type        = string
+  default     = ""
+  sensitive   = true
 }
 
 # ── Self-hosted GitLab (CE / EE) settings ────────────────────────────────────

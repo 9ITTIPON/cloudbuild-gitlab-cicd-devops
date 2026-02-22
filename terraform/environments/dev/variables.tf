@@ -85,9 +85,42 @@ variable "branch_pattern" {
 
 # SaaS only
 variable "gitlab_saas_repository_resource" {
-  description = "2nd-gen Cloud Build repository resource name (SaaS only)"
+  description = "2nd-gen Cloud Build repository resource name (SaaS only, manual)"
   type        = string
   default     = ""
+}
+
+# Connection Automation
+variable "enable_connection_automation" {
+  description = "Whether to automate the GitLab connection"
+  type        = bool
+  default     = false
+}
+
+variable "connection_name" {
+  description = "Name for the v2 connection"
+  type        = string
+  default     = "gitlab-connection"
+}
+
+variable "gitlab_repo_url" {
+  description = "HTTPS URL of the GitLab repo"
+  type        = string
+  default     = ""
+}
+
+variable "gitlab_authorizer_token" {
+  description = "GitLab PAT (api scope)"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "gitlab_read_authorizer_token" {
+  description = "GitLab PAT (read_api scope)"
+  type        = string
+  default     = ""
+  sensitive   = true
 }
 
 # CE / EE only

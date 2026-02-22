@@ -16,9 +16,97 @@ terraform {
   }
 }
 
+# ── GitLab Connection Automation (v2) ──────────────────────────────────────────
+# Creates the connection and repository link automatically using PATs.
+
+resource "google_secret_manager_secret" "gitlab_pat" {
+  count = var.enable_connection_automation ? 1 : 0
+  project   = var.project_id
+  secret_id = "${var.connection_name}-pat"
+  replication { auto {} }
+}
+
+resource "google_secret_manager_secret_version" "gitlab_pat_val" {
+  count = var.enable_connection_automation ? 1 : 0
+  secret      = google_secret_manager_secret.gitlab_pat[0].id
+  secret_data = var.gitlab_authorizer_token
+}
+
+resource "google_secret_manager_secret" "gitlab_read_pat" {
+  count = var.enable_connection_automation ? 1 : 0
+  project   = var.project_id
+  secret_id = "${var.connection_name}-read-pat"
+  replication { auto {} }
+}
+
+resource "google_secret_manager_secret_version" "gitlab_read_pat_val" {
+  count = var.enable_connection_automation ? 1 : 0
+  secret      = google_secret_manager_secret.gitlab_read_pat[0].id
+  secret_data = var.gitlab_read_authorizer_token
+}
+
+resource "google_secret_manager_secret" "webhook_token" {
+  count = var.enable_connection_automation ? 1 : 0
+  project   = var.project_id
+  secret_id = "${var.connection_name}-webhook-token"
+  replication { auto {} }
+}
+
+resource "google_secret_manager_secret_version" "webhook_token_val" {
+  count = var.enable_connection_automation ? 1 : 0
+  secret      = google_secret_manager_secret.webhook_token[0].id
+  secret_data = replace(uuid(), "-", "") # Generate a random webhook token
+}
+
+# Grant Cloud Build SA access to these secrets
+resource "google_secret_manager_secret_iam_member" "cb_sa_secret_access" {
+  for_each = var.enable_connection_automation ? toset([
+    google_secret_manager_secret.gitlab_pat[0].id,
+    google_secret_manager_secret.gitlab_read_pat[0].id,
+    google_secret_manager_secret.webhook_token[0].id
+  ]) : []
+
+  project   = var.project_id
+  secret_id = each.value
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:service-${data.google_project.project.number}@gcp-sa-cloudbuild.iam.gserviceaccount.com"
+}
+
+data "google_project" "project" {
+  project_id = var.project_id
+}
+
+resource "google_cloudbuildv2_connection" "gitlab" {
+  count = var.enable_connection_automation ? 1 : 0
+
+  project  = var.project_id
+  location = var.region
+  name     = var.connection_name
+
+  gitlab_config {
+    authorizer_credential {
+      user_token_secret_version = google_secret_manager_secret_version.gitlab_pat_val[0].id
+    }
+    read_authorizer_credential {
+      user_token_secret_version = google_secret_manager_secret_version.gitlab_read_pat_val[0].id
+    }
+    webhook_secret_secret_version = google_secret_manager_secret_version.webhook_token_val[0].id
+  }
+
+  depends_on = [google_secret_manager_secret_iam_member.cb_sa_secret_access]
+}
+
+resource "google_cloudbuildv2_repository" "repo" {
+  count = var.enable_connection_automation ? 1 : 0
+
+  project           = var.project_id
+  location          = var.region
+  name              = var.trigger_name
+  parent_connection = google_cloudbuildv2_connection.gitlab[0].name
+  remote_uri        = var.gitlab_repo_url
+}
+
 # ── GitLab.com (SaaS) — 2nd-gen repository connection ────────────────────────
-# Requires the Cloud Build GitLab connection to already exist in the GCP project.
-# Create it once via Console: Cloud Build > Repositories > Connect repository
 resource "google_cloudbuild_trigger" "saas" {
   count = var.gitlab_type == "saas" ? 1 : 0
 
@@ -28,7 +116,8 @@ resource "google_cloudbuild_trigger" "saas" {
   location    = var.region
 
   repository_event_config {
-    repository = var.gitlab_saas_repository_resource
+    # Use the automated repo resource if enabled, otherwise use the manual variable
+    repository = var.enable_connection_automation ? google_cloudbuildv2_repository.repo[0].id : var.gitlab_saas_repository_resource
     push {
       branch = var.branch_pattern
     }

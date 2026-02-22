@@ -38,3 +38,8 @@ output "webhook_secret_name" {
     : ""
   )
 }
+
+output "repository_resource_name" {
+  description = "The full resource name of the automated GitLab repository link"
+  value       = var.enable_connection_automation ? google_cloudbuildv2_repository.repo[0].id : ""
+}

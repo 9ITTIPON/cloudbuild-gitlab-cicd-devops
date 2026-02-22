@@ -49,7 +49,14 @@ module "gitlab_trigger" {
   trigger_name = var.trigger_name
   branch_pattern = var.branch_pattern
 
-  # Example if prod uses gitlab.com
+  # Connection Automation
+  enable_connection_automation    = var.enable_connection_automation
+  connection_name                 = var.connection_name
+  gitlab_repo_url                 = var.gitlab_repo_url
+  gitlab_authorizer_token         = var.gitlab_authorizer_token
+  gitlab_read_authorizer_token    = var.gitlab_read_authorizer_token
+
+  # Manual resource (if automation is off)
   gitlab_saas_repository_resource = var.gitlab_saas_repository_resource
 
   # Substitutions
