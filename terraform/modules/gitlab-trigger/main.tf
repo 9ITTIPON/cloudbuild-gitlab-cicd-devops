@@ -23,7 +23,9 @@ resource "google_secret_manager_secret" "gitlab_pat" {
   count = var.enable_connection_automation ? 1 : 0
   project   = var.project_id
   secret_id = "${var.connection_name}-pat"
-  replication { auto {} }
+  replication {
+    auto {}
+  }
 }
 
 resource "google_secret_manager_secret_version" "gitlab_pat_val" {
@@ -36,7 +38,9 @@ resource "google_secret_manager_secret" "gitlab_read_pat" {
   count = var.enable_connection_automation ? 1 : 0
   project   = var.project_id
   secret_id = "${var.connection_name}-read-pat"
-  replication { auto {} }
+  replication {
+    auto {}
+  }
 }
 
 resource "google_secret_manager_secret_version" "gitlab_read_pat_val" {
@@ -49,7 +53,9 @@ resource "google_secret_manager_secret" "webhook_token" {
   count = var.enable_connection_automation ? 1 : 0
   project   = var.project_id
   secret_id = "${var.connection_name}-webhook-token"
-  replication { auto {} }
+  replication {
+    auto {}
+  }
 }
 
 resource "google_secret_manager_secret_version" "webhook_token_val" {
@@ -60,11 +66,11 @@ resource "google_secret_manager_secret_version" "webhook_token_val" {
 
 # Grant Cloud Build SA access to these secrets
 resource "google_secret_manager_secret_iam_member" "cb_sa_secret_access" {
-  for_each = var.enable_connection_automation ? toset([
-    google_secret_manager_secret.gitlab_pat[0].id,
-    google_secret_manager_secret.gitlab_read_pat[0].id,
-    google_secret_manager_secret.webhook_token[0].id
-  ]) : []
+  for_each = var.enable_connection_automation ? {
+    pat      = google_secret_manager_secret.gitlab_pat[0].id,
+    read_pat = google_secret_manager_secret.gitlab_read_pat[0].id,
+    webhook  = google_secret_manager_secret.webhook_token[0].id
+  } : {}
 
   project   = var.project_id
   secret_id = each.value
